@@ -1,0 +1,49 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Bootstrap Household Admins (permanent fallback so admins can never lock themselves out).
+    function isBootstrapAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in [
+          "HOUSEHOLD_ADMIN_EMAIL@gmail.com",
+          "HOUSEHOLD_ADMIN_EMAIL@gmail.com"
+        ];
+    }
+
+    // Dynamic Household Allowlist: bootstrap admins OR any Gmail invited in-app
+    // and stored at households/primary/members/{lowercaseEmail}.
+    function isHouseholdMember() {
+      return isBootstrapAdmin()
+        || (request.auth != null
+            && request.auth.token.email_verified == true
+            && exists(/databases/$(database)/documents/households/primary/members/$(request.auth.token.email.lower())));
+    }
+
+    // Private per-user profile, preferences, and daily logs (users/{uid}/...)
+    match /users/{uid}/{document=**} {
+      allow read, write: if isHouseholdMember() && request.auth.uid == uid;
+    }
+
+    // Dynamic household member allowlist (prevents removing bootstrap admins)
+    match /households/primary/members/{memberEmail} {
+      allow read, create, update: if isHouseholdMember();
+      allow delete: if isHouseholdMember()
+        && !(memberEmail in [
+          "HOUSEHOLD_ADMIN_EMAIL@gmail.com",
+          "HOUSEHOLD_ADMIN_EMAIL@gmail.com"
+        ]);
+    }
+
+    // Shared household databases: custom foods, grocery price overrides,
+    // custom signature meals, and custom exercises.
+    match /households/primary/{document=**} {
+      allow read, write: if isHouseholdMember();
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

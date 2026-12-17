@@ -1,0 +1,11 @@
+# Firebase local state & secrets
+.firebase/
+.firebaserc
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# Local OS & editor files
+.DS_Store
+Thumbs.db
+node_modules/
